@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PHASE</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0b0b0d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #frame {
+      position: relative;
+      width: min(100vw, 460px);
+      height: min(100vh, 900px);
+      background: #111115;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: rgba(11, 11, 13, 0.72);
+      color: #f4f4f6;
+      text-align: center;
+      padding: 24px;
+      transition: opacity 0.2s ease;
+    }
+    .hidden { opacity: 0; pointer-events: none; }
+    h1 { margin: 0; font-size: 44px; letter-spacing: 8px; font-weight: 900; }
+    p { margin: 0; color: #b5b5c0; font-size: 14px; line-height: 1.6; max-width: 300px; }
+    button {
+      margin-top: 8px;
+      background: #f4f4f6;
+      color: #0b0b0d;
+      border: none;
+      padding: 14px 34px;
+      font-size: 16px;
+      font-weight: 800;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .hud {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #f4f4f6;
+      font-weight: 800;
+      font-size: 15px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .best { color: #9a9aa6; font-size: 13px; }
+  </style>
+  <link rel="manifest" href='data:application/manifest+json,{"name":"PHASE","short_name":"PHASE","display":"standalone","orientation":"portrait","background_color":"#0b0b0d","theme_color":"#0b0b0d","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%7D rx=%2740%27 fill=%27%230b0b0d%27/%3E%3Ccircle cx=%2796%27 cy=%2796%27 r=%2752%27 fill=%27%23ffffff%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
+  <meta name="theme-color" content="#0b0b0d" />
+</head>
+<body>
+  <div id="frame">
+    <div class="hud">
+      <div>النقاط: <span id="score">0</span></div>
+      <div class="best">الأفضل: <span id="best">0</span></div>
+    </div>
+    <canvas id="game"></canvas>
+
+    <div id="startScreen" class="overlay">
+      <h1>PHASE</h1>
+      <p>انقر في أي مكان لتبديل الطور (أبيض / أسود). اعبر البوابات المطابقة للونك وتفادَ العوائق.</p>
+      <button id="startBtn">ابدأ اللعب</button>
+    </div>
+
+    <div id="overScreen" class="overlay hidden">
+      <h1 style="font-size:32px; letter-spacing:2px;">انتهت الجولة</h1>
+      <p id="finalStats">النتيجة: 0</p>
+      <button id="retryBtn">إعادة المحاولة</button>
+    </div>
+  </div>
+
+ <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startScreen = document.getElementById('startScreen');
+    const overScreen = document.getElementById('overScreen');
+    const finalStats = document.getElementById('finalStats');
+
+    const BEST_KEY = 'phase_best_v3';
+    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = bestScore;
+
+    let W = 0, H = 0, dpr = 1;
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = rect.width;
+      H = rect.height;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    let audioCtx = null;
+    function beep(freq, duration, type = 'sine', gainVal = 0.08) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    const keys = { left: false, right: false };
+    const pointer = { active: false, startX: 0, moved: false };
+
+    const state = {
+      mode: 'menu',
+      phase: 1,
+      score: 0,
+      combo: 0,
+      speed: 260,
+      spawnTimer: 0,
+      shake: 0,
+      hitStop: 0,
+      flash: 0,
+      gates: [],
+      orbs: [],
+      particles: [],
+      trail: [],
+      player: { x: 0, y: 0, r: 16 }
+    };
+
+    function resetGame() {
+      state.mode = 'playing';
+      state.phase = 1;
+      state.score = 0;
+      state.combo = 0;
+      state.speed = 260;
+      state.spawnTimer = 0.4;
+      state.shake = 0;
+      state.hitStop = 0;
+      state.flash = 0;
+      state.gates = [];
+      state.orbs = [];
+      state.particles = [];
+      state.trail = [];
+      state.player.x = W * 0.5;
+      state.player.y = H * 0.76;
+      scoreEl.textContent = '0';
+      startScreen.classList.add('hidden');
+      overScreen.classList.add('hidden');
+    }
+
+    function spawnParticles(x, y, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = 70 + Math.random() * 190;
+        state.particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          r: 2 + Math.random() * 3.5,
+          color
+        });
+      }
+    }
+
+    function togglePhase() {
+      if (state.mode !== 'playing') return;
+      state.phase = state.phase === 1 ? 0 : 1;
+      state.flash = 0.14;
+      beep(state.phase === 1 ? 640 : 400, 0.08, 'triangle', 0.07);
+      spawnParticles(state.player.x, state.player.y, state.phase === 1 ? '#ffffff' : '#6f6f7c', 8);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (state.mode !== 'playing') return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      pointer.active = true;
+      pointer.startX = x;
+      pointer.moved = false;
+      state.player.x = Math.max(state.player.r + 8, Math.min(W - state.player.r - 8, x));
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointer.active || state.mode !== 'playing') return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      if (Math.abs(x - pointer.startX) > 12) pointer.moved = true;
+      state.player.x = Math.max(state.player.r + 8, Math.min(W - state.player.r - 8, x));
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (pointer.active && !pointer.moved && state.mode === 'playing') {
+        togglePhase();
+      }
+      pointer.active = false;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        togglePhase();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    });
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+      beep(520, 0.1, 'sine', 0.08);
+      resetGame();
+    });
+
+    document.getElementById('retryBtn').addEventListener('click', () => {
+      beep(520, 0.1, 'sine', 0.08);
+      resetGame();
+    });
+
+    function spawnGate() {
+      const gatePhase = Math.random() < 0.5 ? 1 : 0;
+      const gapWidth = Math.max(104, W * 0.36 - state.score * 0.3);
+      const gapX = 24 + Math.random() * Math.max(20, W - gapWidth - 48);
+      state.gates.push({
+        y: -26,
+        h: 22,
+        phase: gatePhase,
+        gapX,
+        gapW: gapWidth,
+        passed: false
+      });
+
+      // فرصة 65% لظهور كرة طاقة داخل الفتحة
+      if (Math.random() < 0.65) {
+        state.orbs.push({
+          x: gapX + gapWidth * 0.5,
+          y: -95,
+          r: 8,
+          collected: false
+        });
+      }
+    }
+
+    function gameOver() {
+      state.mode = 'gameover';
+      pointer.active = false;
+      state.shake = 16;
+      state.hitStop = 0.09;
+      beep(130, 0.3, 'sawtooth', 0.12);
+      spawnParticles(state.player.x, state.player.y, '#ff4d4d', 28);
+
+      if (state.score > bestScore) {
+        bestScore = state.score;
+        localStorage.setItem(BEST_KEY, String(bestScore));
+        bestEl.textContent = bestScore;
+      }
+      finalStats.textContent = `النتيجة: ${state.score} | الأفضل: ${bestScore}`;
+      overScreen.classList.remove('hidden');
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const rawDt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      let dt = rawDt;
+      if (state.hitStop > 0) {
+        state.hitStop -= rawDt;
+        dt *= 0.15;
+      }
+
+      if (state.mode === 'playing') {
+        const p = state.player;
+        const moveSpeed = 390;
+        if (keys.left) p.x -= moveSpeed * dt;
+        if (keys.right) p.x += moveSpeed * dt;
+        p.x = Math.max(p.r + 8, Math.min(W - p.r - 8, p.x));
+
+        state.trail.push({ x: p.x, y: p.y, phase: state.phase });
+        if (state.trail.length > 12) state.trail.shift();
+
+        state.speed = Math.min(640, 260 + state.score * 3.8);
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnGate();
+          state.spawnTimer = Math.max(0.54, 1.18 - state.score * 0.006);
+        }
+
+        // تحديث البوابات
+        for (let i = state.gates.length - 1; i >= 0; i--) {
+          const g = state.gates[i];
+          g.y += state.speed * dt;
+
+          const hitY = g.y + g.h >= p.y - p.r && g.y <= p.y + p.r;
+          if (hitY) {
+            const inGap = p.x - p.r * 0.62 >= g.gapX && p.x + p.r * 0.62 <= g.gapX + g.gapW;
+            if (!inGap || state.phase !== g.phase) {
+              gameOver();
+              break;
+            }
+          }
+
+          if (!g.passed && g.y > p.y + p.r) {
+            g.passed = true;
+            state.score += 1;
+            scoreEl.textContent = String(state.score);
+            beep(780 + Math.min(400, state.score * 10), 0.06, 'sine', 0.05);
+          }
+
+          if (g.y > H + 60) state.gates.splice(i, 1);
+        }
+
+        // تحديث كرات الطاقة
+        for (let i = state.orbs.length - 1; i >= 0; i--) {
+          const o = state.orbs[i];
+          o.y += state.speed * dt;
+          const dist = Math.hypot(p.x - o.x, p.y - o.y);
+          if (!o.collected && dist < p.r + o.r + 4) {
+            o.collected = true;
+            state.combo += 1;
+            state.score += 2;
+            scoreEl.textContent = String(state.score);
+            beep(1020 + Math.min(350, state.combo * 40), 0.09, 'triangle', 0.08);
+            spawnParticles(o.x, o.y, '#ffd166', 12);
+          }
+          if (o.collected || o.y > H + 40) state.orbs.splice(i, 1);
+        }
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+
+      if (state.flash > 0) state.flash = Math.max(0, state.flash - rawDt * 1.4);
+
+      ctx.save();
+      if (state.shake > 0) {
+        const sx = (Math.random() - 0.5) * state.shake;
+        const sy = (Math.random() - 0.5) * state.shake;
+        ctx.translate(sx, sy);
+        state.shake *= 0.86;
+        if (state.shake < 0.4) state.shake = 0;
+      }
+
+      // خلفية تتفاعل مع الطور الحالي
+      ctx.fillStyle = state.phase === 1 ? '#141419' : '#0c0c0f';
+      ctx.fillRect(0, 0, W, H);
+
+      if (state.flash > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${state.flash})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.lineWidth = 1;
+      for (let x = W * 0.25; x < W; x += W * 0.25) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+
+      // رسم البوابات
+      for (const g of state.gates) {
+        const color = g.phase === 1 ? '#f4f4f6' : '#3a3a46';
+        ctx.fillStyle = color;
+        ctx.fillRect(0, g.y, g.gapX, g.h);
+        ctx.fillRect(g.gapX + g.gapW, g.y, W - (g.gapX + g.gapW), g.h);
+
+        ctx.strokeStyle = color;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(g.gapX, g.y + g.h * 0.5);
+        ctx.lineTo(g.gapX + g.gapW, g.y + g.h * 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // رسم كرات الطاقة
+      for (const o of state.orbs) {
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffd166';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff5cc';
+        ctx.stroke();
+      }
+
+      // رسم الذيل الحركي
+      for (let i = 0; i < state.trail.length; i++) {
+        const t = state.trail[i];
+        const ratio = (i + 1) / state.trail.length;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, state.player.r * ratio * 0.72, 0, Math.PI * 2);
+        ctx.fillStyle = t.phase === 1
+          ? `rgba(255,255,255,${ratio * 0.22})`
+          : `rgba(120,120,140,${ratio * 0.22})`;
+        ctx.fill();
+      }
+
+      for (const pt of state.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      const p = state.player;
+      if (p.x === 0) { p.x = W * 0.5; p.y = H * 0.76; }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = state.phase === 1 ? '#ffffff' : '#1b1b22';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#f4f4f6';
+      ctx.stroke();
+
+      ctx.restore();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+  </script>
+</body>
+</html>
