@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PHASE</title>
+  <link rel="manifest" href='data:application/manifest+json,{"name":"PHASE","short_name":"PHASE","display":"standalone","orientation":"portrait","background_color":"#0b0b0d","theme_color":"#0b0b0d","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%27 rx=%2740%27 fill=%27%230b0b0d%27/%3E%3Ccircle cx=%2796%27 cy=%2796%27 r=%2752%27 fill=%27%23ffffff%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
+  <meta name="theme-color" content="#0b0b0d" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -39,22 +41,43 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 16px;
-      background: rgba(11, 11, 13, 0.72);
+      gap: 14px;
+      background: rgba(11, 11, 13, 0.8);
       color: #f4f4f6;
       text-align: center;
       padding: 24px;
       transition: opacity 0.2s ease;
+      z-index: 5;
     }
     .hidden { opacity: 0; pointer-events: none; }
-    h1 { margin: 0; font-size: 44px; letter-spacing: 8px; font-weight: 900; }
-    p { margin: 0; color: #b5b5c0; font-size: 14px; line-height: 1.6; max-width: 300px; }
-    button {
+    h1 { margin: 0; font-size: 46px; letter-spacing: 8px; font-weight: 900; }
+    p { margin: 0; color: #b5b5c0; font-size: 14px; line-height: 1.6; max-width: 310px; }
+    .mode-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .mode-btn {
+      background: #1e1e26;
+      color: #d4d4dc;
+      border: 1px solid #353542;
+      padding: 8px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: #ffd166;
+      color: #0b0b0d;
+      border-color: #ffd166;
+    }
+    .primary-btn {
       margin-top: 8px;
       background: #f4f4f6;
       color: #0b0b0d;
       border: none;
-      padding: 14px 34px;
+      padding: 14px 36px;
       font-size: 16px;
       font-weight: 800;
       border-radius: 999px;
@@ -63,55 +86,112 @@
     .hud {
       position: absolute;
       top: 16px;
-      left: 18px;
-      right: 18px;
+      left: 16px;
+      right: 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       color: #f4f4f6;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 14px;
       pointer-events: none;
-      z-index: 2;
+      z-index: 3;
     }
-    .best { color: #9a9aa6; font-size: 13px; }
+    .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .best { color: #9a9aa6; font-size: 12px; }
+    .combo-badge {
+      color: #ffd166;
+      font-size: 13px;
+      font-weight: 900;
+      min-width: 34px;
+      text-align: center;
+    }
+    #muteBtn {
+      pointer-events: auto;
+      background: rgba(255,255,255,0.08);
+      color: #f4f4f6;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 999px;
+      width: 34px;
+      height: 34px;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
   </style>
-  <link rel="manifest" href='data:application/manifest+json,{"name":"PHASE","short_name":"PHASE","display":"standalone","orientation":"portrait","background_color":"#0b0b0d","theme_color":"#0b0b0d","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 192 192%27%3E%3Crect width=%27192%27 height=%27192%7D rx=%2740%27 fill=%27%230b0b0d%27/%3E%3Ccircle cx=%2796%27 cy=%2796%27 r=%2752%27 fill=%27%23ffffff%27/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
-  <meta name="theme-color" content="#0b0b0d" />
 </head>
 <body>
   <div id="frame">
     <div class="hud">
-      <div>النقاط: <span id="score">0</span></div>
-      <div class="best">الأفضل: <span id="best">0</span></div>
+      <div>النقاط: <span id="score">0</span> <span id="combo" class="combo-badge"></span></div>
+      <div class="hud-right">
+        <div class="best">الأفضل: <span id="best">0</span></div>
+        <button id="muteBtn" title="كتم/تشغيل الصوت">🔊</button>
+      </div>
     </div>
     <canvas id="game"></canvas>
 
     <div id="startScreen" class="overlay">
       <h1>PHASE</h1>
-      <p>انقر في أي مكان لتبديل الطور (أبيض / أسود). اعبر البوابات المطابقة للونك وتفادَ العوائق.</p>
-      <button id="startBtn">ابدأ اللعب</button>
+      <p>اسحب إصبعك أو استخدم الأسهم للحركة. انقر نقرة سريعة (أو Space) لتبديل الطور أبيض / أسود.</p>
+      <div class="mode-row">
+        <button id="modeArcade" class="mode-btn active">Arcade</button>
+        <button id="modeZen" class="mode-btn">Zen (بدون خسارة)</button>
+      </div>
+      <button id="startBtn" class="primary-btn">ابدأ اللعب</button>
     </div>
 
     <div id="overScreen" class="overlay hidden">
       <h1 style="font-size:32px; letter-spacing:2px;">انتهت الجولة</h1>
       <p id="finalStats">النتيجة: 0</p>
-      <button id="retryBtn">إعادة المحاولة</button>
+      <div class="mode-row">
+        <button id="overArcade" class="mode-btn active">Arcade</button>
+        <button id="overZen" class="mode-btn">Zen</button>
+      </div>
+      <button id="retryBtn" class="primary-btn">إعادة المحاولة</button>
     </div>
   </div>
 
- <script>
+  <script>
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
     const scoreEl = document.getElementById('score');
+    const comboEl = document.getElementById('combo');
     const bestEl = document.getElementById('best');
     const startScreen = document.getElementById('startScreen');
     const overScreen = document.getElementById('overScreen');
     const finalStats = document.getElementById('finalStats');
+    const muteBtn = document.getElementById('muteBtn');
 
-    const BEST_KEY = 'phase_best_v3';
+    const BEST_KEY = 'phase_best_ultimate_v1';
     let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
     bestEl.textContent = bestScore;
+
+    let muted = false;
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      muted = !muted;
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+    });
+
+    let selectedMode = 'arcade'; // arcade | zen
+    function setMode(mode) {
+      selectedMode = mode;
+      document.getElementById('modeArcade').classList.toggle('active', mode === 'arcade');
+      document.getElementById('modeZen').classList.toggle('active', mode === 'zen');
+      document.getElementById('overArcade').classList.toggle('active', mode === 'arcade');
+      document.getElementById('overZen').classList.toggle('active', mode === 'zen');
+    }
+    document.getElementById('modeArcade').addEventListener('click', () => setMode('arcade'));
+    document.getElementById('modeZen').addEventListener('click', () => setMode('zen'));
+    document.getElementById('overArcade').addEventListener('click', () => setMode('arcade'));
+    document.getElementById('overZen').addEventListener('click', () => setMode('zen'));
 
     let W = 0, H = 0, dpr = 1;
     function resize() {
@@ -128,6 +208,7 @@
 
     let audioCtx = null;
     function beep(freq, duration, type = 'sine', gainVal = 0.08) {
+      if (muted) return;
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const osc = audioCtx.createOscillator();
@@ -151,37 +232,56 @@
       phase: 1,
       score: 0,
       combo: 0,
+      multiplier: 1,
+      comboTimer: 0,
       speed: 260,
       spawnTimer: 0,
+      spinnerTimer: 4,
       shake: 0,
       hitStop: 0,
       flash: 0,
       gates: [],
       orbs: [],
+      spinners: [],
       particles: [],
+      floats: [],
       trail: [],
       player: { x: 0, y: 0, r: 16 }
     };
+
+    function updateHud() {
+      scoreEl.textContent = String(state.score);
+      comboEl.textContent = state.multiplier > 1 ? `x${state.multiplier}` : '';
+    }
 
     function resetGame() {
       state.mode = 'playing';
       state.phase = 1;
       state.score = 0;
       state.combo = 0;
+      state.multiplier = 1;
+      state.comboTimer = 0;
       state.speed = 260;
       state.spawnTimer = 0.4;
+      state.spinnerTimer = 4.2;
       state.shake = 0;
       state.hitStop = 0;
       state.flash = 0;
       state.gates = [];
       state.orbs = [];
+      state.spinners = [];
       state.particles = [];
+      state.floats = [];
       state.trail = [];
       state.player.x = W * 0.5;
       state.player.y = H * 0.76;
-      scoreEl.textContent = '0';
+      updateHud();
       startScreen.classList.add('hidden');
       overScreen.classList.add('hidden');
+    }
+
+    function addFloat(x, y, text, color = '#ffd166') {
+      state.floats.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
     }
 
     function spawnParticles(x, y, color, count = 14) {
@@ -203,7 +303,7 @@
     function togglePhase() {
       if (state.mode !== 'playing') return;
       state.phase = state.phase === 1 ? 0 : 1;
-      state.flash = 0.14;
+      state.flash = 0.12;
       beep(state.phase === 1 ? 640 : 400, 0.08, 'triangle', 0.07);
       spawnParticles(state.player.x, state.player.y, state.phase === 1 ? '#ffffff' : '#6f6f7c', 8);
     }
@@ -260,19 +360,24 @@
 
     function spawnGate() {
       const gatePhase = Math.random() < 0.5 ? 1 : 0;
-      const gapWidth = Math.max(104, W * 0.36 - state.score * 0.3);
+      const gapWidth = Math.max(102, W * 0.36 - state.score * 0.25);
       const gapX = 24 + Math.random() * Math.max(20, W - gapWidth - 48);
+      const isMoving = state.score >= 15 && Math.random() < 0.42;
+
       state.gates.push({
         y: -26,
         h: 22,
         phase: gatePhase,
         gapX,
         gapW: gapWidth,
+        baseX: gapX,
+        moving: isMoving,
+        moveDir: Math.random() < 0.5 ? 1 : -1,
+        moveSpd: 65 + Math.min(85, state.score * 0.9),
         passed: false
       });
 
-      // فرصة 65% لظهور كرة طاقة داخل الفتحة
-      if (Math.random() < 0.65) {
+      if (Math.random() < 0.68) {
         state.orbs.push({
           x: gapX + gapWidth * 0.5,
           y: -95,
@@ -282,13 +387,35 @@
       }
     }
 
+    function spawnSpinner() {
+      const sideX = 54 + Math.random() * (W - 108);
+      state.spinners.push({
+        x: sideX,
+        y: -60,
+        arm: 38,
+        angle: Math.random() * Math.PI,
+        rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (2.6 + Math.random() * 1.4)
+      });
+    }
+
+    function triggerPenalty() {
+      if (selectedMode === 'zen') {
+        state.shake = 6;
+        beep(220, 0.08, 'sine', 0.05);
+        spawnParticles(state.player.x, state.player.y, '#ffd166', 6);
+        return false;
+      }
+      gameOver();
+      return true;
+    }
+
     function gameOver() {
       state.mode = 'gameover';
       pointer.active = false;
-      state.shake = 16;
-      state.hitStop = 0.09;
+      state.shake = 18;
+      state.hitStop = 0.1;
       beep(130, 0.3, 'sawtooth', 0.12);
-      spawnParticles(state.player.x, state.player.y, '#ff4d4d', 28);
+      spawnParticles(state.player.x, state.player.y, '#ff4d4d', 30);
 
       if (state.score > bestScore) {
         bestScore = state.score;
@@ -312,59 +439,104 @@
 
       if (state.mode === 'playing') {
         const p = state.player;
-        const moveSpeed = 390;
+        const moveSpeed = 395;
         if (keys.left) p.x -= moveSpeed * dt;
         if (keys.right) p.x += moveSpeed * dt;
         p.x = Math.max(p.r + 8, Math.min(W - p.r - 8, p.x));
 
         state.trail.push({ x: p.x, y: p.y, phase: state.phase });
-        if (state.trail.length > 12) state.trail.shift();
+        if (state.trail.length > 13) state.trail.shift();
 
-        state.speed = Math.min(640, 260 + state.score * 3.8);
+        if (state.comboTimer > 0) {
+          state.comboTimer -= dt;
+          if (state.comboTimer <= 0) {
+            state.combo = 0;
+            state.multiplier = 1;
+            updateHud();
+          }
+        }
+
+        state.speed = Math.min(650, 260 + state.score * 3.4);
         state.spawnTimer -= dt;
         if (state.spawnTimer <= 0) {
           spawnGate();
-          state.spawnTimer = Math.max(0.54, 1.18 - state.score * 0.006);
+          state.spawnTimer = Math.max(0.54, 1.18 - state.score * 0.005);
         }
 
-        // تحديث البوابات
+        if (state.score >= 10) {
+          state.spinnerTimer -= dt;
+          if (state.spinnerTimer <= 0) {
+            spawnSpinner();
+            state.spinnerTimer = Math.max(2.1, 4.2 - state.score * 0.02);
+          }
+        }
+
+        // البوابات
         for (let i = state.gates.length - 1; i >= 0; i--) {
           const g = state.gates[i];
           g.y += state.speed * dt;
+          if (g.moving) {
+            g.gapX += g.moveDir * g.moveSpd * dt;
+            if (g.gapX < 18) { g.gapX = 18; g.moveDir = 1; }
+            if (g.gapX + g.gapW > W - 18) { g.gapX = W - 18 - g.gapW; g.moveDir = -1; }
+          }
 
           const hitY = g.y + g.h >= p.y - p.r && g.y <= p.y + p.r;
           if (hitY) {
             const inGap = p.x - p.r * 0.62 >= g.gapX && p.x + p.r * 0.62 <= g.gapX + g.gapW;
             if (!inGap || state.phase !== g.phase) {
-              gameOver();
-              break;
+              if (triggerPenalty()) break;
             }
           }
 
           if (!g.passed && g.y > p.y + p.r) {
             g.passed = true;
-            state.score += 1;
-            scoreEl.textContent = String(state.score);
-            beep(780 + Math.min(400, state.score * 10), 0.06, 'sine', 0.05);
+            state.score += state.multiplier;
+            updateHud();
+            beep(760 + Math.min(400, state.score * 8), 0.06, 'sine', 0.05);
           }
-
           if (g.y > H + 60) state.gates.splice(i, 1);
         }
 
-        // تحديث كرات الطاقة
+        // كرات الطاقة
         for (let i = state.orbs.length - 1; i >= 0; i--) {
           const o = state.orbs[i];
           o.y += state.speed * dt;
           const dist = Math.hypot(p.x - o.x, p.y - o.y);
-          if (!o.collected && dist < p.r + o.r + 4) {
+          if (!o.collected && dist < p.r + o.r + 5) {
             o.collected = true;
             state.combo += 1;
-            state.score += 2;
-            scoreEl.textContent = String(state.score);
-            beep(1020 + Math.min(350, state.combo * 40), 0.09, 'triangle', 0.08);
-            spawnParticles(o.x, o.y, '#ffd166', 12);
+            state.comboTimer = 4.0;
+            state.multiplier = Math.min(4, 1 + Math.floor(state.combo / 2));
+            const pts = 2 * state.multiplier;
+            state.score += pts;
+            updateHud();
+            addFloat(o.x, o.y - 10, `+${pts}${state.multiplier > 1 ? ` x${state.multiplier}` : ''}`);
+            beep(980 + Math.min(400, state.combo * 55), 0.09, 'triangle', 0.08);
+            spawnParticles(o.x, o.y, '#ffd166', 14);
           }
           if (o.collected || o.y > H + 40) state.orbs.splice(i, 1);
+        }
+
+        // العوائق الدوّارة (Spinners)
+        for (let i = state.spinners.length - 1; i >= 0; i--) {
+          const sp = state.spinners[i];
+          sp.y += state.speed * 0.92 * dt;
+          sp.angle += sp.rotSpeed * dt;
+
+          const x1 = sp.x - Math.cos(sp.angle) * sp.arm;
+          const y1 = sp.y - Math.sin(sp.angle) * sp.arm;
+          const x2 = sp.x + Math.cos(sp.angle) * sp.arm;
+          const y2 = sp.y + Math.sin(sp.angle) * sp.arm;
+
+          const dx = x2 - x1, dy = y2 - y1;
+          const lenSq = dx * dx + dy * dy;
+          const t = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / lenSq));
+          const cx = x1 + t * dx, cy = y1 + t * dy;
+          if (Math.hypot(p.x - cx, p.y - cy) < p.r + 4) {
+            if (triggerPenalty()) break;
+          }
+          if (sp.y > H + 80) state.spinners.splice(i, 1);
         }
       }
 
@@ -376,18 +548,22 @@
         if (pt.life <= 0) state.particles.splice(i, 1);
       }
 
+      for (let i = state.floats.length - 1; i >= 0; i--) {
+        const fl = state.floats[i];
+        fl.y -= 48 * dt;
+        fl.life -= dt;
+        if (fl.life <= 0) state.floats.splice(i, 1);
+      }
+
       if (state.flash > 0) state.flash = Math.max(0, state.flash - rawDt * 1.4);
 
       ctx.save();
       if (state.shake > 0) {
-        const sx = (Math.random() - 0.5) * state.shake;
-        const sy = (Math.random() - 0.5) * state.shake;
-        ctx.translate(sx, sy);
+        ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
         state.shake *= 0.86;
         if (state.shake < 0.4) state.shake = 0;
       }
 
-      // خلفية تتفاعل مع الطور الحالي
       ctx.fillStyle = state.phase === 1 ? '#141419' : '#0c0c0f';
       ctx.fillRect(0, 0, W, H);
 
@@ -405,13 +581,11 @@
         ctx.stroke();
       }
 
-      // رسم البوابات
       for (const g of state.gates) {
         const color = g.phase === 1 ? '#f4f4f6' : '#3a3a46';
         ctx.fillStyle = color;
         ctx.fillRect(0, g.y, g.gapX, g.h);
         ctx.fillRect(g.gapX + g.gapW, g.y, W - (g.gapX + g.gapW), g.h);
-
         ctx.strokeStyle = color;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
@@ -421,7 +595,24 @@
         ctx.setLineDash([]);
       }
 
-      // رسم كرات الطاقة
+      for (const sp of state.spinners) {
+        const x1 = sp.x - Math.cos(sp.angle) * sp.arm;
+        const y1 = sp.y - Math.sin(sp.angle) * sp.arm;
+        const x2 = sp.x + Math.cos(sp.angle) * sp.arm;
+        const y2 = sp.y + Math.sin(sp.angle) * sp.arm;
+        ctx.strokeStyle = '#ff595e';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
+
       for (const o of state.orbs) {
         ctx.beginPath();
         ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
@@ -432,7 +623,6 @@
         ctx.stroke();
       }
 
-      // رسم الذيل الحركي
       for (let i = 0; i < state.trail.length; i++) {
         const t = state.trail[i];
         const ratio = (i + 1) / state.trail.length;
@@ -463,15 +653,25 @@
       ctx.strokeStyle = '#f4f4f6';
       ctx.stroke();
 
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (const fl of state.floats) {
+        ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
+        ctx.fillStyle = fl.color;
+        ctx.fillText(fl.text, fl.x, fl.y);
+      }
+      ctx.globalAlpha = 1;
+
       ctx.restore();
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
+
     if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>
